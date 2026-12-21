@@ -1,0 +1,196 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  ADMIN
+  TEACHER
+  STUDENT
+}
+
+enum StudentStatus {
+  ACTIVE
+  GRADUATED
+  SUSPENDED
+}
+
+enum AttendanceStatus {
+  PRESENT
+  ABSENT
+  LATE
+  EXCUSED
+}
+
+enum FeeStatus {
+  PENDING
+  PARTIAL
+  PAID
+  OVERDUE
+}
+
+enum ExamType {
+  UNIT_TEST
+  MIDTERM
+  FINAL
+  PRACTICAL
+}
+
+enum EnrollmentStatus {
+  ACTIVE
+  COMPLETED
+  WITHDRAWN
+}
+
+model User {
+  id           String   @id @default(cuid())
+  email        String   @unique
+  name         String
+  passwordHash String
+  role         Role
+  createdAt    DateTime @default(now())
+
+  student Student?
+  teacher Teacher?
+}
+
+model Student {
+  id            String        @id @default(cuid())
+  userId        String        @unique
+  user          User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  rollNo        String        @unique
+  admissionNo   String        @unique
+  firstName     String
+  lastName      String
+  dateOfBirth   DateTime      @db.Date
+  gender        String
+  phone         String?
+  address       String?
+  guardianName  String
+  guardianPhone String
+  classSection  String
+  batch         String
+  admissionDate DateTime      @db.Date
+  status        StudentStatus @default(ACTIVE)
+  createdAt     DateTime      @default(now())
+
+  enrollments Enrollment[]
+  attendance  AttendanceRecord[]
+  marks       ExamMark[]
+  fees        Fee[]
+
+  @@index([classSection])
+}
+
+model Teacher {
+  id            String   @id @default(cuid())
+  userId        String   @unique
+  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  employeeId    String   @unique
+  firstName     String
+  lastName      String
+  department    String
+  qualification String
+  phone         String?
+  joiningDate   DateTime @db.Date
+  createdAt     DateTime @default(now())
+
+  subjects Subject[]
+}
+
+model Subject {
+  id           String @id @default(cuid())
+  code         String @unique
+  name         String
+  classSection String
+  credits      Int    @default(3)
+  teacherId    String
+  teacher      Teacher @relation(fields: [teacherId], references: [id])
+
+  enrollments Enrollment[]
+  attendance  AttendanceRecord[]
+  exams       Exam[]
+
+  @@index([classSection])
+}
+
+model Enrollment {
+  id           String           @id @default(cuid())
+  studentId    String
+  student      Student          @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  subjectId    String
+  subject      Subject          @relation(fields: [subjectId], references: [id], onDelete: Cascade)
+  academicYear String
+  status       EnrollmentStatus @default(ACTIVE)
+
+  @@unique([studentId, subjectId, academicYear])
+}
+
+model AttendanceRecord {
+  id         String           @id @default(cuid())
+  studentId  String
+  student    Student          @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  subjectId  String
+  subject    Subject          @relation(fields: [subjectId], references: [id], onDelete: Cascade)
+  date       DateTime         @db.Date
+  status     AttendanceStatus
+  remarks    String?
+  markedById String?
+  createdAt  DateTime         @default(now())
+
+  @@unique([studentId, subjectId, date])
+  @@index([date])
+}
+
+model Exam {
+  id          String   @id @default(cuid())
+  title       String
+  subjectId   String
+  subject     Subject  @relation(fields: [subjectId], references: [id], onDelete: Cascade)
+  type        ExamType
+  examDate    DateTime @db.Date
+  totalMarks  Int      @default(100)
+  passMarks   Int      @default(40)
+  published   Boolean  @default(false)
+  createdById String?
+  createdAt   DateTime @default(now())
+
+  marks ExamMark[]
+
+  @@index([examDate])
+}
+
+model ExamMark {
+  id            String   @id @default(cuid())
+  examId        String
+  exam          Exam     @relation(fields: [examId], references: [id], onDelete: Cascade)
+  studentId     String
+  student       Student  @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  marksObtained Float?
+  isAbsent      Boolean  @default(false)
+  remarks       String?
+  updatedAt     DateTime @updatedAt
+
+  @@unique([examId, studentId])
+}
+
+model Fee {
+  id          String    @id @default(cuid())
+  studentId   String
+  student     Student   @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  term        String
+  description String
+  amount      Float
+  amountPaid  Float     @default(0)
+  dueDate     DateTime  @db.Date
+  status      FeeStatus @default(PENDING)
+  paidAt      DateTime?
+  method      String?
+  createdAt   DateTime  @default(now())
+
+  @@index([status])
+}
